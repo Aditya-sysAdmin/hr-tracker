@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>HR Tracker</title>
+  <style>
+    body { font-family: Arial; padding: 10px; }
+    input, select, button { padding: 8px; margin: 4px; width: 100%; }
+    table { width: 100%; border-collapse: collapse; }
+    td, th { border: 1px solid #ccc; padding: 6px; text-align: center; }
+    .red { background:#ffcccc; }
+    .green { background:#ccffcc; }
+    .yellow { background:#fff3cd; }
+  </style>
+</head>
+<body>
+
+<h2>HR Call Tracker</h2>
+
+<h3>Dashboard</h3>
+<div id="dashboard" style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;">
+  <div><b>Total Calls:</b> <span id="totalCount">0</span></div>
+  <div><b>CV Shared:</b> <span id="cvCount">0</span></div>
+  <div><b>No Opening:</b> <span id="noCount">0</span></div>
+  <div><b>Busy:</b> <span id="busyCount">0</span></div>
+  <div><b>Wrong Number:</b> <span id="wrongCount">0</span></div>
+</div>
+
+<hr>
+
+<form id="form">
+  <input id="dateInput" placeholder="Date (DD/MM/YYYY)" required>
+  <input placeholder="Company">
+  <input placeholder="HR Name">
+  <input placeholder="Email">
+  <input placeholder="Phone" required>
+
+  <select>
+    <option>CV Shared</option>
+    <option>No opening</option>
+    <option>Busy</option>
+    <option>Wrong number</option>
+  </select>
+
+  <input placeholder="Notes">
+  <button type="submit">Save</button>
+</form>
+
+<input id="search" placeholder="Search...">
+<button id="searchBtn">Search</button>
+
+<select id="statusFilter">
+  <option value="">All Status</option>
+  <option value="CV Shared">CV Shared</option>
+  <option value="No opening">No opening</option>
+  <option value="Busy">Busy</option>
+  <option value="Wrong number">Wrong number</option>
+</select>
+
+<input id="companyFilter" placeholder="Filter by Company">
+<input id="dateFilter" type="date">
+
+<button onclick="window.location.href='search.html'">
+  Open Search Page
+</button>
+
+<table id="table"></table>
+
+<script>
+const API = "https://script.google.com/macros/s/AKfycbz1xH5Q__B_qXkeEwW2uDbGNA-YMdFjCW5lgo3k-hA22UZenEmiATLZjhl03znnHwvK/exec";
+
+let allData = [];
+
+// Format IST Date
+function formatIST(dateStr) {
+  const parts = dateStr.split("/");
+  if (parts.length !== 3) return dateStr;
+  const [dd, mm, yyyy] = parts;
+  return `${dd}/${mm}/${yyyy}`;
+}
+
+// Auto-fill today's IST date
+document.getElementById("dateInput").value =
+  new Date().toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" });
+
+// Dashboard updater
+function updateDashboard(data) {
+  let total = data.length - 1;
+  let cv = 0, no = 0, busy = 0, wrong = 0;
+
+  data.forEach((row, i) => {
+    if (i === 0) return;
+    if (row[5] === "CV Shared") cv++;
+    if (row[5] === "No opening") no++;
+    if (row[5] === "Busy") busy++;
+    if (row[5] === "Wrong number") wrong++;
+  });
+
+  document.getElementById("totalCount").textContent = total;
+  document.getElementById("cvCount").textContent = cv;
+  document.getElementById("noCount").textContent = no;
+  document.getElementById("busyCount").textContent = busy;
+  document.getElementById("wrongCount").textContent = wrong;
+}
+
+// Load data
+function loadData() {
+  fetch(API)
+    .then(r => r.json())
+    .then(data => {
+      allData = data;
+      renderTable(allData);
+      updateDashboard(allData);   // <-- Dashboard update here
+    });
+}
+
+// Render table (NO Edit / NO Delete)
+function renderTable(data) {
+  const table = document.getElementById("table");
+  table.innerHTML = "";
+
+  data.forEach((row) => {
+    const tr = document.createElement("tr");
+
+    if (row[5] === "No opening" || row[5] === "Wrong number") tr.className = "red";
+    if (row[5] === "CV Shared") tr.className = "green";
+    if (row[5] === "Busy") tr.className = "yellow";
+
+    row.forEach(cell => {
+      const td = document.createElement("td");
+      td.textContent = cell;
+      tr.appendChild(td);
+    });
+
+    table.appendChild(tr);
+  });
+}
+
+// Save data
+document.getElementById("form").onsubmit = (e) => {
+  e.preventDefault();
+  const inputs = [...e.target.elements];
+
+  const params = new URLSearchParams({
+    date: formatIST(inputs[0].value),
+    company: inputs[1].value,
+    hr: inputs[2].value,
+    email: inputs[3].value,
+    phone: inputs[4].value,
+    status: inputs[5].value,
+    remark: inputs[5].value,
+    notes: inputs[6].value
+  });
+
+  fetch(API + "?" + params).then(() => {
+    alert("Data saved successfully!");
+    e.target.reset();
+    document.getElementById("dateInput").value =
+      new Date().toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" });
+    loadData();
+  });
+};
+
+// Filters
+function applyFilters() {
+  const search = document.getElementById("search").value.toLowerCase();
+  const status = document.getElementById("statusFilter").value;
+  const company = document.getElementById("companyFilter").value.toLowerCase();
+
+  const rawDate = document.getElementById("dateFilter").value;
+  const date = rawDate ? rawDate.split("-").reverse().join("/") : "";
+
+  const filtered = allData.filter(row => {
+    const rowText = row.join(" ").toLowerCase();
+    return (
+      rowText.includes(search) &&
+      (!status || row[5] === status) &&
+      (!company || (row[1] && row[1].toLowerCase().includes(company))) &&
+      (!date || row[0] === date)
+    );
+  });
+
+  renderTable(filtered);
+}
+
+document.getElementById("search").oninput = applyFilters;
+document.getElementById("statusFilter").onchange = applyFilters;
+document.getElementById("companyFilter").oninput = applyFilters;
+document.getElementById("dateFilter").onchange = applyFilters;
+document.getElementById("searchBtn").onclick = applyFilters;
+
+loadData();
+</script>
+
+</body>
+</html>

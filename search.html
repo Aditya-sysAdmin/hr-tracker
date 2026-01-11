@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Search HR Records</title>
+  <style>
+    body { font-family: Arial; padding: 10px; }
+    input, select, button { padding: 8px; margin: 4px; width: 100%; }
+    table { width: 100%; border-collapse: collapse; }
+    td, th { border: 1px solid #ccc; padding: 6px; text-align: center; }
+    .red { background:#ffcccc; }
+    .green { background:#ccffcc; }
+    .yellow { background:#fff3cd; }
+  </style>
+</head>
+<body>
+
+<h2>Search HR Records</h2>
+
+<!-- SEARCH + FILTERS -->
+<input id="search" placeholder="Search...">
+<button id="searchBtn">Search</button>
+
+<select id="statusFilter">
+  <option value="">All Status</option>
+  <option value="CV Shared">CV Shared</option>
+  <option value="No opening">No opening</option>
+  <option value="Busy">Busy</option>
+  <option value="Wrong number">Wrong number</option>
+</select>
+
+<input id="companyFilter" placeholder="Filter by Company">
+<input id="dateFilter" type="date">
+
+<button id="showAll">Show All</button>
+<button onclick="window.location.href='index.html'">⬅ Back</button>
+
+<hr>
+
+<!-- EDIT FORM -->
+<h3>Edit Record</h3>
+
+<form id="editForm">
+  <input id="eDate" placeholder="Date (DD/MM/YYYY)">
+  <input id="eCompany" placeholder="Company">
+  <input id="eHR" placeholder="HR Name">
+  <input id="eEmail" placeholder="Email">
+  <input id="ePhone" placeholder="Phone">
+  <select id="eStatus">
+    <option>CV Shared</option>
+    <option>No opening</option>
+    <option>Busy</option>
+    <option>Wrong number</option>
+  </select>
+  <input id="eNotes" placeholder="Notes">
+  <button type="submit">Update</button>
+</form>
+
+<hr>
+
+<!-- RESULTS TABLE -->
+<table id="table"></table>
+
+<script>
+const API = "https://script.google.com/macros/s/AKfycbz1xH5Q__B_qXkeEwW2uDbGNA-YMdFjCW5lgo3k-hA22UZenEmiATLZjhl03znnHwvK/exec";
+
+let allData = [];
+let editRow = null;
+
+// Load data
+function loadData() {
+  fetch(API)
+    .then(r => r.json())
+    .then(data => {
+      allData = data;
+      renderTable(allData);
+    });
+}
+
+// Clean ISO date
+function cleanDate(value) {
+  if (typeof value === "string" && value.includes("T")) {
+    return value.split("T")[0].split("-").reverse().join("/");
+  }
+  return value;
+}
+
+// Render table with Edit + Delete
+function renderTable(data) {
+  const table = document.getElementById("table");
+  table.innerHTML = "";
+
+  data.forEach((row, i) => {
+    const tr = document.createElement("tr");
+
+    if (row[5] === "No opening" || row[5] === "Wrong number") tr.className = "red";
+    if (row[5] === "CV Shared") tr.className = "green";
+    if (row[5] === "Busy") tr.className = "yellow";
+
+    row.forEach(cell => {
+      const td = document.createElement("td");
+      td.textContent = cleanDate(cell);
+      tr.appendChild(td);
+    });
+
+    if (i > 0) {
+      const action = document.createElement("td");
+
+      const edit = document.createElement("button");
+      edit.textContent = "Edit";
+      edit.onclick = () => loadEdit(row, i + 1);
+
+      const del = document.createElement("button");
+      del.textContent = "Delete";
+      del.onclick = () => {
+        if (confirm("Delete this record?")) {
+          fetch(API + "?deleteRow=" + (i + 1))
+            .then(() => document.getElementById("searchBtn").click());
+        }
+      };
+
+      action.appendChild(edit);
+      action.appendChild(del);
+      tr.appendChild(action);
+    }
+
+    table.appendChild(tr);
+  });
+}
+
+// Load row into edit form
+function loadEdit(row, rowNum) {
+  document.getElementById("eDate").value = row[0];
+  document.getElementById("eCompany").value = row[1];
+  document.getElementById("eHR").value = row[2];
+  document.getElementById("eEmail").value = row[3];
+  document.getElementById("ePhone").value = row[4];
+  document.getElementById("eStatus").value = row[5];
+  document.getElementById("eNotes").value = row[7];
+  editRow = rowNum;
+}
+
+// Update record
+document.getElementById("editForm").onsubmit = (e) => {
+  e.preventDefault();
+
+  const params = new URLSearchParams({
+    date: document.getElementById("eDate").value,
+    company: document.getElementById("eCompany").value,
+    hr: document.getElementById("eHR").value,
+    email: document.getElementById("eEmail").value,
+    phone: document.getElementById("ePhone").value,
+    status: document.getElementById("eStatus").value,
+    remark: document.getElementById("eStatus").value,
+    notes: document.getElementById("eNotes").value,
+    updateRow: editRow
+  });
+
+  fetch(API + "?" + params)
+    .then(() => {
+      alert("Record updated successfully!");
+      document.getElementById("searchBtn").click();
+    });
+};
+
+// Apply filters
+function applyFilters() {
+  const search = document.getElementById("search").value.toLowerCase();
+  const status = document.getElementById("statusFilter").value;
+  const company = document.getElementById("companyFilter").value.toLowerCase();
+
+  const rawDate = document.getElementById("dateFilter").value;
+  const date = rawDate ? rawDate.split("-").reverse().join("/") : "";
+
+  const filtered = allData.filter(row => {
+    const rowText = row.join(" ").toLowerCase();
+
+    const matchSearch = rowText.includes(search);
+    const matchStatus = !status || row[5] === status;
+    const matchCompany = !company || (row[1] && row[1].toLowerCase().includes(company));
+    const matchDate = !date || row[0] === date;
+
+    return matchSearch && matchStatus && matchCompany && matchDate;
+  });
+
+  renderTable(filtered);
+}
+
+// Search button
+document.getElementById("searchBtn").onclick = () => {
+  fetch(API)
+    .then(r => r.json())
+    .then(data => {
+      allData = data;
+      applyFilters();
+    });
+};
+
+// Show all
+document.getElementById("showAll").onclick = loadData;
+
+// Initial load
+loadData();
+</script>
+
+</body>
+</html>
